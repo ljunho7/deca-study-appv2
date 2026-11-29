@@ -50,7 +50,7 @@ function devProgress() {
 }
 
 // Local stand in for api/roleplay.js during `npm run dev`. With GROQ_API_KEY /
-// GEMINI_API_KEY in the environment it calls the real services; without them
+// ANTHROPIC_API_KEY in the environment it calls the real services; without them
 // it returns clearly labeled mock results so the Role Play screens can be
 // tested end to end.
 function devRoleplay() {
@@ -66,10 +66,10 @@ function devRoleplay() {
         const level = Object.entries(it.bands).find(([, [lo, hi]]) => score >= lo && score <= hi)?.[0]
         return { label: it.label, kind: it.kind, max: it.max, score, level, evidence: '"I prepared my recommendation"', feedback: '(dev mock) Explain the key numbers and why they matter to the judge.' }
       })
-      return { items, total: items.reduce((s, x) => s + x.score, 0), summary: '(dev mock score) Real scoring needs GEMINI_API_KEY.', strengths: ['Clear opening'], improvements: ['State the key numbers'], missed_points: ['(dev mock)'], judge_answers: [], model: 'dev-mock' }
+      return { items, total: items.reduce((s, x) => s + x.score, 0), summary: '(dev mock score) Real scoring needs ANTHROPIC_API_KEY.', strengths: ['Clear opening'], improvements: ['State the key numbers'], missed_points: ['(dev mock)'], judge_answers: [], model: 'dev-mock' }
     },
     judge: ({ roleplay }) => ({ questions: (roleplay.judge_questions || []).slice(0, 2).map(q => `(AI judge mock) ${q}`) }),
-    chat: ({ messages }) => ({ reply: `(dev mock coach) You asked: "${messages[messages.length - 1]?.text}". Real answers need GEMINI_API_KEY.` }),
+    chat: ({ messages }) => ({ reply: `(dev mock coach) You asked: "${messages[messages.length - 1]?.text}". Real answers need ANTHROPIC_API_KEY.` }),
     study: ({ item, messages }) => ({ reply: `(dev mock coach) You asked: "${messages[messages.length - 1]?.text}" while viewing ${item ? (item.term || item.question.slice(0, 50)) : 'nothing'}.` }),
   }
   return {
@@ -82,7 +82,7 @@ function devRoleplay() {
           const send = (code, obj) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)) }
           let body = {}
           try { body = JSON.parse(raw || '{}') } catch {}
-          const real = body.action === 'transcribe' ? process.env.GROQ_API_KEY : process.env.GEMINI_API_KEY
+          const real = body.action === 'transcribe' ? process.env.GROQ_API_KEY : process.env.ANTHROPIC_API_KEY
           try {
             if (real) {
               const api = await server.ssrLoadModule('/api/roleplay.js')

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 
-// Gemini coach side panel (desktop). Used by Role Play Self study (never Test
+// Claude coach side panel (desktop). Used by Role Play Self study (never Test
 // mode) and by the Cards and Exam tabs. The conversation is kept on this device
 // under storeKey. Each user message can carry a short context label (the card
 // or question it was asked about), shown above the message.

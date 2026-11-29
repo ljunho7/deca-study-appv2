@@ -12,6 +12,7 @@
     "check-ids-new": "node scripts/check-ids.mjs --string-ids --registry data/new_id_registry.json --cards public/new_flashcards.json --questions public/new_questions.json"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@vercel/blob": "^2.8.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

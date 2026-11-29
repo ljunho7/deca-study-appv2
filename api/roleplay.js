@@ -1,14 +1,16 @@
 // Role play AI services (desktop Role Play tab). One route, several actions,
 // to stay within Vercel's function limit:
 //   POST { action: 'transcribe', audio: <base64>, mime }      Groq Whisper
-//   POST { action: 'grade', roleplay, transcript, questions }  Gemini, DECA rubric
-//   POST { action: 'judge', roleplay, transcript }             Gemini follow-up questions
-//   POST { action: 'chat', roleplay, attempt, messages }       Gemini self-study coach
-//   POST { action: 'study', section, item, messages }          Gemini coach for Cards / Exam
-// Keys live only here: GROQ_API_KEY, GEMINI_API_KEY (optional GEMINI_MODEL,
-// GROQ_MODEL). Audio is never stored.
+//   POST { action: 'grade', roleplay, transcript, questions }  Claude, DECA rubric
+//   POST { action: 'judge', roleplay, transcript }             Claude follow-up questions
+//   POST { action: 'chat', roleplay, attempt, messages }       Claude self-study coach
+//   POST { action: 'study', section, item, messages }          Claude coach for Cards / Exam
+// Keys live only here: GROQ_API_KEY, ANTHROPIC_API_KEY (optional CLAUDE_MODEL,
+// GROQ_MODEL). Audio is never stored. (Gemini was used until Nov 2026.)
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+import Anthropic from '@anthropic-ai/sdk'
+
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5'
 const GROQ_MODEL = process.env.GROQ_MODEL || 'whisper-large-v3-turbo'
 
 class UserError extends Error {}
@@ -34,23 +36,47 @@ export async function transcribe(audioB64, mime = 'audio/webm') {
   }
 }
 
-// ── Gemini ────────────────────────────────────────────────────────────────
-async function gemini({ system, contents, schema, temperature = 0.2 }) {
-  const key = need('GEMINI_API_KEY')
-  const body = {
-    systemInstruction: { parts: [{ text: system }] },
-    contents,
-    generationConfig: { temperature, ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) },
+// ── Claude ────────────────────────────────────────────────────────────────
+// One helper for every text action. messages: [{ role: 'user'|'assistant', content }].
+// schema (JSON Schema, every object with additionalProperties: false) makes
+// Claude answer with JSON only (structured outputs); the parsed object is
+// returned. effort: low (quick coach replies) to high (rubric scoring).
+// Server side fallback: if Claude Opus 5.5 declines a request on safety
+// grounds, the API retries it on a fallback model inside the same call.
+let client = null
+async function claude({ system, messages, schema, effort = 'low', maxTokens = 16000 }) {
+  need('ANTHROPIC_API_KEY')
+  client ||= new Anthropic()
+  let r
+  try {
+    r = await client.beta.messages.create({
+      model: CLAUDE_MODEL,
+      max_tokens: maxTokens,
+      system,
+      messages,
+      output_config: { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+    })
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new UserError('The Claude API key in Vercel (ANTHROPIC_API_KEY) is not valid.')
+    if (e instanceof Anthropic.RateLimitError) throw new Error('The AI service is busy right now. Please try again in a minute.')
+    if (e instanceof Anthropic.APIError) throw new Error(`Claude request failed (${e.status}): ${String(e.message).slice(0, 300)}`)
+    throw e
   }
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-  })
-  if (!r.ok) throw new Error(`Gemini request failed (${r.status}): ${(await r.text()).slice(0, 300)}`)
-  const out = await r.json()
-  const text = out.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || ''
-  if (!text) throw new Error(`Gemini returned no answer (${out.candidates?.[0]?.finishReason || out.promptFeedback?.blockReason || 'unknown reason'})`)
+  if (r.stop_reason === 'refusal') throw new Error('The AI declined to answer this request. Please rephrase it.')
+  const text = r.content.filter(b => b.type === 'text').map(b => b.text).join('')
+  if (!text) throw new Error(`Claude returned no answer (${r.stop_reason || 'unknown reason'})`)
+  if (r.stop_reason === 'max_tokens' && schema) throw new Error('The AI reply was cut off before it finished. Please try again.')
   if (!schema) return text
-  try { return JSON.parse(text) } catch { throw new Error('Gemini returned a reply that was not valid JSON') }
+  try { return JSON.parse(text) } catch { throw new Error('Claude returned a reply that was not valid JSON') }
+}
+// Chat history from the app ('model' = assistant), last 20 turns, starting with the student.
+function toMessages(list, tag = (m) => '') {
+  const out = list.slice(-20).map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: tag(m) + clip(m.text, 4000) }))
+  while (out.length && out[0].role !== 'user') out.shift()
+  if (!out.length || out[out.length - 1].role !== 'user') throw new UserError('Ask a question first.')
+  return out
 }
 
 const LEVELS = `Official DECA evaluation levels:
@@ -99,22 +125,19 @@ ${questions.length ? questions.map((q, i) => `${i + 1}. ${q.source === 'ai' ? '[
 
 TRANSCRIPT (10 minute limit, times are minutes:seconds from the start of the presentation):
 ${clip(lines, 60000)}`
+  const str = { type: 'string' }, strs = { type: 'array', items: str }
   const schema = {
-    type: 'OBJECT',
+    type: 'object', additionalProperties: false,
     properties: {
-      items: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-        index: { type: 'INTEGER' }, score: { type: 'INTEGER' },
-        evidence: { type: 'STRING' }, feedback: { type: 'STRING' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+        index: { type: 'integer' }, score: { type: 'integer' }, evidence: str, feedback: str,
       }, required: ['index', 'score', 'evidence', 'feedback'] } },
-      summary: { type: 'STRING' },
-      strengths: { type: 'ARRAY', items: { type: 'STRING' } },
-      improvements: { type: 'ARRAY', items: { type: 'STRING' } },
-      missed_points: { type: 'ARRAY', items: { type: 'STRING' } },
-      judge_answers: { type: 'ARRAY', items: { type: 'OBJECT', properties: { question: { type: 'STRING' }, assessment: { type: 'STRING' } }, required: ['question', 'assessment'] } },
+      summary: str, strengths: strs, improvements: strs, missed_points: strs,
+      judge_answers: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { question: str, assessment: str }, required: ['question', 'assessment'] } },
     },
     required: ['items', 'summary', 'strengths', 'improvements', 'missed_points', 'judge_answers'],
   }
-  const out = await gemini({ system, contents: [{ role: 'user', parts: [{ text: user }] }], schema })
+  const out = await claude({ system, messages: [{ role: 'user', content: user }], schema, effort: 'medium' })
   // Never trust the model's arithmetic: clamp each score and add them up here.
   const scored = items.map((it, i) => {
     const g = (out.items || []).find(x => x.index === i + 1) || {}
@@ -128,7 +151,7 @@ ${clip(lines, 60000)}`
     improvements: (out.improvements || []).slice(0, 6).map(s => clip(s, 300)),
     missed_points: (out.missed_points || []).slice(0, 8).map(s => clip(s, 300)),
     judge_answers: (out.judge_answers || []).slice(0, 5).map(j => ({ question: clip(j.question, 300), assessment: clip(j.assessment, 600) })),
-    model: GEMINI_MODEL,
+    model: CLAUDE_MODEL,
   }
 }
 
@@ -139,8 +162,8 @@ Official judge questions (they are asked first, so do NOT repeat or rephrase the
 Model solution (to spot gaps): ${JSON.stringify(rp.solution?.overview || '')}
 What the participant said: ${clip(transcript?.text || '(nothing was recorded)', 20000)}
 Write 2 or 3 follow-up questions that are different from the official ones.`
-  const out = await gemini({ system, contents: [{ role: 'user', parts: [{ text: user }] }], temperature: 0.6,
-    schema: { type: 'OBJECT', properties: { questions: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['questions'] } })
+  const out = await claude({ system, messages: [{ role: 'user', content: user }],
+    schema: { type: 'object', additionalProperties: false, properties: { questions: { type: 'array', items: { type: 'string' } } }, required: ['questions'] } })
   const questions = (out.questions || []).map(q => clip(q, 300)).filter(Boolean).slice(0, 3)
   if (!questions.length) throw new Error('The AI judge did not write any questions')
   return { questions }
@@ -156,9 +179,7 @@ RUBRIC: ${JSON.stringify((rp.rubric?.items || []).map(i => ({ label: i.label, ma
 THE STUDENT'S LATEST TEST ATTEMPT (${attempt.at}): total ${attempt.grade?.total}/100.
 Scores: ${JSON.stringify((attempt.grade?.items || []).map(i => ({ label: i.label, score: i.score, max: i.max, feedback: i.feedback })))}
 Transcript: ${clip(attempt.transcript?.text, 15000)}` : ''}`
-  const contents = messages.slice(-20).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: clip(m.text, 4000) }] }))
-  if (!contents.length || contents[contents.length - 1].role !== 'user') throw new UserError('Ask a question first.')
-  return { reply: await gemini({ system, contents, temperature: 0.5 }) }
+  return { reply: await claude({ system, messages: toMessages(messages) }) }
 }
 
 // Coach beside the Cards and Exam tabs (desktop). item is the card or
@@ -174,9 +195,7 @@ The exam question on screen is below, with its official answer. The student may 
 ON SCREEN NOW: ${JSON.stringify(item)}` : `
 
 Nothing specific is on screen right now; answer general questions about the exam topics.`}`
-  const contents = messages.slice(-20).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: (m.ctx ? `[Asked while viewing ${m.ctx}] ` : '') + clip(m.text, 4000) }] }))
-  if (!contents.length || contents[contents.length - 1].role !== 'user') throw new UserError('Ask a question first.')
-  return { reply: await gemini({ system, contents, temperature: 0.5 }) }
+  return { reply: await claude({ system, messages: toMessages(messages, m => m.ctx ? `[Asked while viewing ${m.ctx}] ` : '') }) }
 }
 
 export default async function handler(req, res) {

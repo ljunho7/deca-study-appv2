@@ -10,7 +10,7 @@
   ],
   "functions": {
     "api/roleplay.js": {
-      "maxDuration": 60
+      "maxDuration": 300
     }
   }
 }

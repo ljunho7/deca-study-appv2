@@ -7,7 +7,7 @@ import { setReportContext } from '../lib/report.js'
 
 // Test mode, like the real event: 10 minutes to prepare, then up to 10
 // minutes to present out loud (recorded) with the judge's follow-up questions,
-// then the recording is transcribed (Groq) and scored on the rubric (Gemini).
+// then the recording is transcribed (Groq) and scored on the rubric (Claude).
 // No AI help anywhere in this mode. Timers use the real clock.
 
 const PREP = 600, TALK = 600
