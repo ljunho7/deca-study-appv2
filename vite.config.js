@@ -64,7 +64,7 @@ function devRoleplay() {
       const items = roleplay.rubric.items.map((it, i) => {
         const score = Math.round(it.max * (0.55 + (i % 3) * 0.1))
         const level = Object.entries(it.bands).find(([, [lo, hi]]) => score >= lo && score <= hi)?.[0]
-        return { label: it.label, kind: it.kind, max: it.max, score, level, evidence: '"I prepared my recommendation"', feedback: '(dev mock) Explain the key numbers and why they matter to the judge.' }
+        return { label: it.label, kind: it.kind, max: it.max, score, level, evidence: '"I prepared my recommendation"', feedback: '(dev mock) Explain the key numbers and why they matter to the judge.', say_instead: '(dev mock) Our net income is $40,000 a year, so the purchase pays for itself in about a year and a quarter.' }
       })
       return { items, total: items.reduce((s, x) => s + x.score, 0), summary: '(dev mock score) Real scoring needs ANTHROPIC_API_KEY.', strengths: ['Clear opening'], improvements: ['State the key numbers'], missed_points: ['(dev mock)'], judge_answers: [], model: 'dev-mock' }
     },

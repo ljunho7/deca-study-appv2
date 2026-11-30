@@ -108,7 +108,7 @@ export async function grade({ roleplay: rp, transcript, questions = [], judgeMod
   const rubricText = items.map((it, i) => `${i + 1}. [${it.kind}] ${it.label} (0-${it.max}; bands ${Object.entries(it.bands).map(([k, [lo, hi]]) => `${k} ${lo}-${hi}`).join(', ')})` +
     (it.criteria ? `\n   Criteria for this scenario: exceeds: ${it.criteria.exceeds} | meets: ${it.criteria.meets} | below: ${it.criteria.below} | little: ${it.criteria.little}` : '')).join('\n')
   const lines = (transcript?.segments?.length ? transcript.segments.map(s => `[${Math.floor(s.start / 60)}:${String(s.start % 60).padStart(2, '0')}] ${s.text}`).join('\n') : transcript?.text) || '(no speech was recorded)'
-  const system = `You are an experienced, fair and demanding DECA judge scoring a high school participant in the Accounting Applications Series (ACT) role play. Score ONLY what the participant actually said in the transcript. The transcript comes from one microphone, so it may also contain the judge's lines, which were spoken by the app: ignore those when scoring. Do not give credit for content the participant did not say. Use the rubric's score ranges exactly, pick a whole number inside the right band, and quote short phrases from the transcript as evidence. If the transcript is very short or off topic, scores must be low. Write feedback in plain language for a high school student, addressed to them as "you". Do not use dashes as punctuation.`
+  const system = `You are an experienced, fair and demanding DECA judge scoring a high school participant in the Accounting Applications Series (ACT) role play. Score ONLY what the participant actually said in the transcript. The transcript comes from one microphone, so it may also contain the judge's lines, which were spoken by the app: ignore those when scoring. Do not give credit for content the participant did not say. Use the rubric's score ranges exactly, pick a whole number inside the right band, and quote short phrases from the transcript as evidence. For every rubric item that did not get full marks, also write say_instead: ONE sentence the participant could have said out loud to the judge, in their role and in first person, that covers the most important missing or wrong part for that item, using this scenario's real names and numbers (for example: "Debit Equipment, an asset, for $50,000 and credit Accounts Payable, a liability, for $50,000, so debits equal credits."). Keep it natural to say, under 45 words. Leave say_instead empty for an item with full marks. If the transcript is very short or off topic, scores must be low. Write feedback in plain language for a high school student, addressed to them as "you". Do not use dashes as punctuation.`
   const user = `${LEVELS}
 
 ROLE PLAY (what the participant saw):
@@ -130,8 +130,8 @@ ${clip(lines, 60000)}`
     type: 'object', additionalProperties: false,
     properties: {
       items: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
-        index: { type: 'integer' }, score: { type: 'integer' }, evidence: str, feedback: str,
-      }, required: ['index', 'score', 'evidence', 'feedback'] } },
+        index: { type: 'integer' }, score: { type: 'integer' }, evidence: str, feedback: str, say_instead: str,
+      }, required: ['index', 'score', 'evidence', 'feedback', 'say_instead'] } },
       summary: str, strengths: strs, improvements: strs, missed_points: strs,
       judge_answers: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { question: str, assessment: str }, required: ['question', 'assessment'] } },
     },
@@ -142,7 +142,7 @@ ${clip(lines, 60000)}`
   const scored = items.map((it, i) => {
     const g = (out.items || []).find(x => x.index === i + 1) || {}
     const score = Math.max(0, Math.min(it.max, Math.round(Number(g.score) || 0)))
-    return { label: it.label, kind: it.kind, max: it.max, score, level: bandOf(it, score), evidence: clip(g.evidence, 600), feedback: clip(g.feedback, 800) }
+    return { label: it.label, kind: it.kind, max: it.max, score, level: bandOf(it, score), evidence: clip(g.evidence, 600), feedback: clip(g.feedback, 800), say_instead: score < it.max ? clip(g.say_instead, 400) : '' }
   })
   return {
     items: scored, total: scored.reduce((s, x) => s + x.score, 0),
@@ -177,7 +177,7 @@ JUDGE MATERIAL: ${judgeView(rp)}
 RUBRIC: ${JSON.stringify((rp.rubric?.items || []).map(i => ({ label: i.label, max: i.max, criteria: i.criteria })))}${attempt ? `
 
 THE STUDENT'S LATEST TEST ATTEMPT (${attempt.at}): total ${attempt.grade?.total}/100.
-Scores: ${JSON.stringify((attempt.grade?.items || []).map(i => ({ label: i.label, score: i.score, max: i.max, feedback: i.feedback })))}
+Scores: ${JSON.stringify((attempt.grade?.items || []).map(i => ({ label: i.label, score: i.score, max: i.max, feedback: i.feedback, say_instead: i.say_instead })))}
 Transcript: ${clip(attempt.transcript?.text, 15000)}` : ''}`
   return { reply: await claude({ system, messages: toMessages(messages) }) }
 }

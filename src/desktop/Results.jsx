@@ -76,6 +76,11 @@ export default function Results({ user, rp, attempt: initial, cardsById, onBack,
                     <td className="px-4 py-3">
                       <p className="font-semibold">{i + 1}. {it.label}</p>
                       {it.feedback && <p className="text-on-surface-variant mt-1">{it.feedback}</p>}
+                      {it.say_instead && (
+                        <p className="mt-2 text-sm bg-primary/5 rounded-lg px-3 py-2">
+                          <span className="font-bold text-primary">Could have said: </span><span className="italic">"{it.say_instead.replace(/^"|"$/g, '')}"</span>
+                        </p>
+                      )}
                       {it.evidence && <p className="text-xs text-outline mt-1 italic">Heard: {it.evidence}</p>}
                     </td>
                     <td className="px-4 py-3">{it.level && <span className={`text-xs font-bold px-2 py-1 rounded-full ${LEVEL[it.level][1]}`}>{LEVEL[it.level][0]}</span>}</td>
