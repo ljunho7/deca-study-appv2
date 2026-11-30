@@ -79,7 +79,7 @@ export default function Results({ user, rp, attempt: initial, cardsById, onBack,
                       {it.evidence && <p className="text-xs text-outline mt-1 italic">Heard: {it.evidence}</p>}
                       {it.say_instead && (
                         <p className="mt-2 text-sm bg-primary/5 rounded-lg px-3 py-2">
-                          <span className="font-bold text-primary">Could have said: </span><span className="italic">"{it.say_instead.replace(/^"|"$/g, '')}"</span>
+                          <span className="font-bold text-primary">Could have said: </span><span className="font-bold text-on-surface">"{it.say_instead.replace(/^"|"$/g, '')}"</span>
                         </p>
                       )}
                     </td>
