@@ -98,7 +98,9 @@ function DayDetail({ day, prog, questions, onClose, admin = false, rpTitles = {}
   const Row = ({ label, children }) => <p className="text-xs text-on-surface py-0.5"><span className="font-semibold text-on-surface-variant">{label}:</span> {children}</p>
   // Debug only: role play Self study time and tests taken that day.
   const studyDay = admin ? Object.entries(rpStudyByDay(prog?.rpstudy)[day] || {}).sort((a, b) => b[1] - a[1]) : []
-  const testsDay = admin ? attemptsFor(prog?.roleplays).filter(a => onDay(a.at)) : []
+  // Completion time = presentation start (at) + how long it ran; earliest first.
+  const doneAt = (a) => new Date(new Date(a.at).getTime() + (a.duration || 0) * 1000)
+  const testsDay = admin ? attemptsFor(prog?.roleplays).filter(a => onDay(a.at)).sort((x, y) => doneAt(x) - doneAt(y)) : []
   const nothing = !usage && !cStudied.length && !qAnswered.length && !rpDay.length && !studyDay.length && !testsDay.length
 
   return (
@@ -132,8 +134,8 @@ function DayDetail({ day, prog, questions, onClose, admin = false, rpTitles = {}
           )}
           {testsDay.length > 0 && (
             <div className="mt-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-outline mb-0.5">Role play tests</p>
-              {testsDay.map(a => <p key={a.id} className="text-xs flex justify-between gap-2"><span className="truncate">{a.title}</span><span className={`font-bold whitespace-nowrap ${scoreColor(a)}`}>{a.grade ? `${a.grade.total}/100` : 'not scored'}</span></p>)}
+              <p className="text-[10px] font-bold uppercase tracking-wide text-outline mb-0.5">Role play tests (time finished)</p>
+              {testsDay.map(a => <p key={a.id} className="text-xs flex justify-between gap-2"><span className="text-on-surface-variant tabular-nums whitespace-nowrap w-16">{doneAt(a).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><span className="truncate flex-1" title={a.title}>{a.title}</span><span className={`font-bold whitespace-nowrap ${scoreColor(a)}`}>{a.grade ? `${a.grade.total}/100` : 'not scored'}</span></p>)}
             </div>
           )}
           <p className="text-[10px] text-outline mt-2">Cards and questions count on the day they were last studied.</p>
