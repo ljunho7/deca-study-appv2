@@ -8,6 +8,7 @@ import ReportBug from './components/ReportBug.jsx'
 import { getProgress, saveProgress, mergeNewest, VIEW_PREFIX, setViewOnlyActive } from './lib/storage.js'
 import { setReportContext } from './lib/report.js'
 import { mergeUsage, startUsageTracking } from './lib/usage.js'
+import { mergeRpStudy } from './lib/rpstudy.js'
 import { mergeBookmarks, seedBookmarks } from './lib/bookmarks.js'
 import { mergeAttempts } from './lib/attempts.js'
 import ModeSwitch from './components/ModeSwitch.jsx'
@@ -108,6 +109,7 @@ export default function App() {
           rpcards: mergeNewest(local.rpcards || {}, server.rpcards || {}, 'lastReviewed'),
           exams, totalPoints: exams.reduce((s, e) => s + (e.score || 0), 0),
           usage: mergeUsage(server.usage, local.usage),
+          rpstudy: mergeRpStudy(server.rpstudy, local.rpstudy),
           bookmarks: mergeBookmarks(server.bookmarks, local.bookmarks),
           roleplays: mergeAttempts(server.roleplays, local.roleplays),
         }

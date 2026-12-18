@@ -4,6 +4,8 @@ import { cardStatus, questionStatus } from '../lib/review.js'
 import { usageByDay, dayKey } from '../lib/usage.js'
 import PerformanceDetail from './PerformanceDetail.jsx'
 import { loadRpCards, rpStatus } from '../desktop/rpcardsData.js'
+import { attemptsFor } from '../lib/attempts.js'
+import { rpStudyByDay } from '../lib/rpstudy.js'
 
 // Read only view of another student's progress, shown on the Debug account's
 // Profile. Reads the same server copy the student's devices sync to.
@@ -28,6 +30,8 @@ const Stat = ({ label, val, color = 'text-on-surface' }) => (
     <p className={`text-lg font-extrabold ${color}`}>{val}</p>
   </div>
 )
+const pctColor = (p) => p >= 75 ? 'text-secondary' : p >= 60 ? 'text-tertiary-container' : 'text-error'
+const scoreColor = (a) => a?.grade ? pctColor(a.grade.total) : 'text-outline'
 const Section = ({ title, children }) => (
   <div className="px-5 py-3.5 border-b border-surface-container last:border-0">
     <p className="text-[10px] font-bold uppercase tracking-widest text-outline mb-2">{title}</p>
@@ -64,7 +68,7 @@ function RpCardsSummary({ prog }) {
 // One day of activity, opened by tapping a bar in the usage chart. The record
 // keeps only the latest answer time per card or question, so an item counts
 // on the day it was last studied. Usage time is exact per day.
-function DayDetail({ day, prog, questions, onClose }) {
+function DayDetail({ day, prog, questions, onClose, admin = false, rpTitles = {} }) {
   const onDay = (t) => t && dayKey(new Date(t)) === day
   const isNew = (id) => String(id).startsWith('NF')
   const fc = prog?.flashcards || {}, qp = prog?.questions || {}, rp = prog?.rpcards || {}
@@ -92,7 +96,10 @@ function DayDetail({ day, prog, questions, onClose }) {
   const usage = usageByDay(prog?.usage)[day] || 0
   const pct = (a, b) => b ? ` (${Math.round(a / b * 100)}% right)` : ''
   const Row = ({ label, children }) => <p className="text-xs text-on-surface py-0.5"><span className="font-semibold text-on-surface-variant">{label}:</span> {children}</p>
-  const nothing = !usage && !cStudied.length && !qAnswered.length && !rpDay.length
+  // Debug only: role play Self study time and tests taken that day.
+  const studyDay = admin ? Object.entries(rpStudyByDay(prog?.rpstudy)[day] || {}).sort((a, b) => b[1] - a[1]) : []
+  const testsDay = admin ? attemptsFor(prog?.roleplays).filter(a => onDay(a.at)) : []
+  const nothing = !usage && !cStudied.length && !qAnswered.length && !rpDay.length && !studyDay.length && !testsDay.length
 
   return (
     <div className="mt-3 bg-surface-container-low rounded-xl p-3">
@@ -117,10 +124,132 @@ function DayDetail({ day, prog, questions, onClose }) {
               ))}
             </div>
           )}
+          {studyDay.length > 0 && (
+            <div className="mt-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-outline mb-0.5">Role play Self study</p>
+              {studyDay.map(([id, sec]) => <p key={id} className="text-xs flex justify-between gap-2"><span className="truncate">{rpTitles[id] || id}</span><span className="font-bold whitespace-nowrap">{fmtTime(sec)}</span></p>)}
+            </div>
+          )}
+          {testsDay.length > 0 && (
+            <div className="mt-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-outline mb-0.5">Role play tests</p>
+              {testsDay.map(a => <p key={a.id} className="text-xs flex justify-between gap-2"><span className="truncate">{a.title}</span><span className={`font-bold whitespace-nowrap ${scoreColor(a)}`}>{a.grade ? `${a.grade.total}/100` : 'not scored'}</span></p>)}
+            </div>
+          )}
           <p className="text-[10px] text-outline mt-2">Cards and questions count on the day they were last studied.</p>
         </>
       )}
     </div>
+  )
+}
+
+// Debug only: one row per day for the last 14 days. Tap a row to open that day.
+function DailyStats({ prog, questions, rpTitles }) {
+  const [open, setOpen] = useState(null)
+  const usage = usageByDay(prog?.usage), study = rpStudyByDay(prog?.rpstudy)
+  const fc = Object.values(prog?.flashcards || {}), qp = Object.values(prog?.questions || {}), rc = Object.values(prog?.rpcards || {})
+  const tests = attemptsFor(prog?.roleplays)
+  const rows = [...Array(14)].map((_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - i)
+    const key = dayKey(d), on = (t) => t && dayKey(new Date(t)) === key
+    const qs = qp.filter(e => on(e.last) && e.status !== 'review')
+    const right = qs.filter(e => e.status === 'easy' || e.status === 'hard').length
+    const t = tests.filter(a => on(a.at) && a.grade)
+    return {
+      key, d, usage: usage[key] || 0,
+      cards: fc.filter(e => on(e.lastReviewed) && (e.status === 'known' || e.status === 'forgot')).length,
+      qs: qs.length, pct: qs.length ? Math.round(right / qs.length * 100) : null,
+      rpcards: rc.filter(e => on(e.lastReviewed)).length,
+      study: Object.values(study[key] || {}).reduce((s, x) => s + x, 0),
+      tests: t.map(a => a.grade.total),
+    }
+  })
+  const td = 'px-1.5 py-1.5 text-right tabular-nums'
+  return (
+    <Section title="Daily stats · last 14 days">
+      <table className="w-full text-xs">
+        <thead><tr className="text-[9px] uppercase tracking-wide text-outline">
+          <th className="text-left px-1.5 pb-1 font-bold">Day</th><th className={`${td} font-bold`}>Time</th><th className={`${td} font-bold`}>Cards</th>
+          <th className={`${td} font-bold`}>Exam Qs</th><th className={`${td} font-bold`}>RP cards</th><th className={`${td} font-bold`}>RP study</th><th className={`${td} font-bold`}>RP tests</th>
+        </tr></thead>
+        <tbody>
+          {rows.map(r => {
+            const empty = !r.usage && !r.cards && !r.qs && !r.rpcards && !r.study && !r.tests.length
+            return (
+              <tr key={r.key} onClick={() => setOpen(open === r.key ? null : r.key)}
+                className={`border-t border-surface-container cursor-pointer hover:bg-surface-container-low ${open === r.key ? 'bg-primary/5' : ''} ${empty ? 'text-outline' : ''}`}>
+                <td className="px-1.5 py-1.5 whitespace-nowrap font-semibold">{r.d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</td>
+                <td className={td}>{r.usage ? fmtTime(r.usage) : '·'}</td>
+                <td className={td}>{r.cards || '·'}</td>
+                <td className={td}>{r.qs ? <>{r.qs} <span className={pctColor(r.pct)}>{r.pct}%</span></> : '·'}</td>
+                <td className={td}>{r.rpcards || '·'}</td>
+                <td className={td}>{r.study ? fmtTime(r.study) : '·'}</td>
+                <td className={td}>{r.tests.length ? r.tests.join(', ') : '·'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {open && <DayDetail day={open} prog={prog} questions={questions} admin rpTitles={rpTitles} onClose={() => setOpen(null)} />}
+      <p className="text-[10px] text-outline mt-1.5">Tap a day for details. Cards and questions count on the day they were last studied. RP study is time in Role Play Self study (counted from Dec 18, 2026). RP tests shows each test's score out of 100.</p>
+    </Section>
+  )
+}
+
+// Debug only: role play tests (with rubric scores) and Self study time.
+function RolePlayPerformance({ prog, rpTitles }) {
+  const [open, setOpen] = useState(null)
+  const all = attemptsFor(prog?.roleplays)
+  const real = all.filter(a => a.grade && (a.duration == null || a.duration >= 60))   // under 60 s = microphone check
+  const last5 = real.slice(0, 5)
+  const avg = last5.length ? Math.round(last5.reduce((s, a) => s + a.grade.total, 0) / last5.length) : null
+  const best = real.length ? Math.max(...real.map(a => a.grade.total)) : null
+  const byRp = {}
+  for (const rps of Object.values(rpStudyByDay(prog?.rpstudy))) for (const [id, sec] of Object.entries(rps)) byRp[id] = (byRp[id] || 0) + sec
+  const studyList = Object.entries(byRp).sort((a, b) => b[1] - a[1])
+  const studyTotal = studyList.reduce((s, [, x]) => s + x, 0)
+  const mmss = (s) => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+  return (
+    <Section title={`Role play · ${real.length} test${real.length === 1 ? '' : 's'}`}>
+      <div className="grid grid-cols-4 gap-1.5 mb-3">
+        <Stat label="Tests" val={real.length} />
+        <Stat label="Last 5 avg" val={avg != null ? avg : 'n/a'} color={avg == null ? 'text-on-surface' : pctColor(avg)} />
+        <Stat label="Best" val={best != null ? best : 'n/a'} color={best == null ? 'text-on-surface' : pctColor(best)} />
+        <Stat label="Self study" val={fmtTime(studyTotal)} />
+      </div>
+      {all.length === 0 && <p className="text-xs text-on-surface-variant">No role play tests yet (desktop only).</p>}
+      {all.map(a => {
+        const mic = a.duration != null && a.duration < 60
+        return (
+          <div key={a.id} className="border-t border-surface-container first:border-0">
+            <button onClick={() => setOpen(open === a.id ? null : a.id)} className={`w-full flex items-center gap-2 py-1.5 text-left ${mic ? 'text-outline' : ''}`}>
+              <span className="text-[11px] text-on-surface-variant whitespace-nowrap w-16">{new Date(a.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+              <span className="flex-1 text-xs truncate" title={a.title}>{a.title}</span>
+              <span className="text-[11px] text-on-surface-variant whitespace-nowrap">{mic ? 'mic check' : mmss(a.duration)}</span>
+              <span className={`text-sm font-black w-12 text-right ${mic ? '' : scoreColor(a)}`}>{a.grade ? a.grade.total : 'n/a'}</span>
+            </button>
+            {open === a.id && a.grade && (
+              <div className="bg-surface-container-low rounded-xl p-3 mb-2 space-y-1">
+                {a.grade.items.map((it, i) => (
+                  <p key={i} className="text-xs flex justify-between gap-2">
+                    <span className="truncate">{i + 1}. {it.label}</span>
+                    <span className={`font-bold whitespace-nowrap ${pctColor(it.score / it.max * 100)}`}>{it.score}/{it.max}</span>
+                  </p>
+                ))}
+                {a.grade.summary && <p className="text-[11px] text-on-surface-variant pt-1">{a.grade.summary}</p>}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {studyList.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-outline mb-0.5">Self study time by role play</p>
+          {studyList.slice(0, 8).map(([id, sec]) => <p key={id} className="text-xs flex justify-between gap-2 py-0.5"><span className="truncate">{rpTitles[id] || id}</span><span className="font-bold whitespace-nowrap">{fmtTime(sec)}</span></p>)}
+        </div>
+      )}
+      <p className="text-[10px] text-outline mt-2">Tap a test for its rubric scores. Tests under 60 seconds are microphone checks and are not counted. Self study time is counted from Dec 18, 2026. Scores by rubric part are under Performance detail, Role play.</p>
+    </Section>
   )
 }
 
@@ -167,6 +296,12 @@ export default function StudentProgress({ student, cards, questions, onViewAs, s
     catch (e) { setError(e.message || 'Could not load'); setState('error') }
   }
   useEffect(() => { load() }, [student.key])
+  // Role play titles for the Debug-only role play lists.
+  const [rpTitles, setRpTitles] = useState({})
+  useEffect(() => {
+    if (self) return
+    fetch('/roleplays/index.json').then(r => r.json()).then(d => setRpTitles(Object.fromEntries((d.roleplays || []).map(r => [r.rp_id, r.title])))).catch(() => {})
+  }, [self])
 
   const fc = prog?.flashcards || {}, qp = prog?.questions || {}
   const cardList = cards || [], qList = questions || []
@@ -233,11 +368,13 @@ export default function StudentProgress({ student, cards, questions, onViewAs, s
             <div className="flex gap-1.5 mt-1">
               {week.map(x => <span key={x.key} className={`flex-1 text-center text-[9px] ${day === x.key ? 'text-secondary font-bold' : 'text-outline'}`}>{x.d.toLocaleDateString('en-US', { weekday: 'narrow' })}</span>)}
             </div>
-            {day ? <DayDetail day={day} prog={prog} questions={qList} onClose={() => setDay(null)} />
+            {day ? <DayDetail day={day} prog={prog} questions={qList} admin={!self} rpTitles={rpTitles} onClose={() => setDay(null)} />
               : <p className="text-[11px] text-outline mt-1.5">Tap a bar to see that day.</p>}
             {!allSec && <p className="text-[11px] text-on-surface-variant mt-2">Usage time is counted from Sept 29, 2026 on, while the app is open and in use.</p>}
             <p className="text-[11px] text-on-surface-variant mt-2">Last 7 days: {cardsWeek} cards and {qWeek} questions studied.</p>
           </Section>
+
+          {!self && <DailyStats prog={prog} questions={qList} rpTitles={rpTitles} />}
 
           <Section title={`Flashcards · ${cStudied} of ${cardList.length} studied · ★ ${marked('cards', cardList)}`}>
             <div className="grid grid-cols-4 gap-1.5">
@@ -261,6 +398,8 @@ export default function StudentProgress({ student, cards, questions, onViewAs, s
           <NewContentSummary prog={prog} />
 
           <RpCardsSummary prog={prog} />
+
+          {!self && <RolePlayPerformance prog={prog} rpTitles={rpTitles} />}
 
           <Section title="Performance detail">
             <PerformanceDetail prog={prog} cards={cardList} questions={qList} />

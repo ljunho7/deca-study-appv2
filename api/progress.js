@@ -31,6 +31,7 @@ export function mergeProgress(stored, incoming) {
     exams: uniq,
     totalPoints: uniq.reduce((s, e) => s + (e.score || 0), 0),
     usage: mergeUsage(stored.usage, incoming.usage),
+    rpstudy: mergeRpStudy(stored.rpstudy, incoming.rpstudy),
     bookmarks: mergeBookmarks(stored.bookmarks, incoming.bookmarks),
     roleplays: mergeAttempts(stored.roleplays, incoming.roleplays),
     lastActive: new Date().toISOString(),
@@ -57,6 +58,21 @@ function mergeBookmarks(a = {}, b = {}) {
       if (!m[id] || (e?.at || 0) >= (m[id]?.at || 0)) m[id] = e
     }
     out[kind] = m
+  }
+  return out
+}
+
+// Role play Self study seconds per device, day and role play (see src/lib/rpstudy.js): keep the larger count.
+function mergeRpStudy(a = {}, b = {}) {
+  const out = {}
+  for (const src of [a, b]) {
+    for (const [dev, days] of Object.entries(src || {})) {
+      out[dev] ||= {}
+      for (const [day, rps] of Object.entries(days || {})) {
+        out[dev][day] ||= {}
+        for (const [rp, sec] of Object.entries(rps || {})) out[dev][day][rp] = Math.max(out[dev][day][rp] || 0, sec || 0)
+      }
+    }
   }
   return out
 }

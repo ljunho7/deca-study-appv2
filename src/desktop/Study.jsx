@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Scenario, { PrintRolePlay } from './Scenario.jsx'
 import ChatPanel from './ChatPanel.jsx'
 import { rpCall } from './services.js'
+import { startRpStudyTracking } from '../lib/rpstudy.js'
 
 // AI coach for this role play; can include the student's latest test.
 function RolePlayCoach({ user, rp, latestAttempt }) {
@@ -23,6 +24,8 @@ function RolePlayCoach({ user, rp, latestAttempt }) {
 // questions, solution and rubric) next to the AI coach. No timers.
 export default function Study({ user, rp, latestAttempt, cardsById, onBack, onTest }) {
   const [card, setCard] = useState(null)
+  // Self study time for this role play (shown on Debug's Profile).
+  useEffect(() => startRpStudyTracking(user.key, rp.rp_id), [user.key, rp.rp_id])
   return (
     <div className="px-8 pt-8 pb-6 flex flex-col" style={{ height: '100dvh' }}>
       <div className="flex items-center justify-between mb-4 flex-shrink-0 pr-12">
