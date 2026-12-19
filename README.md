@@ -25,7 +25,7 @@ In desktop mode the Cards and Exam tabs have the same AI coach side panel as Rol
 
 136 practice cards and 136 practice questions we wrote for 2026-27 (not from past exams), to train concepts that could be tested. They sit in their own tabs (phone and desktop) and work like Cards and Exam (filters, bookmarks, review cascade, AI coach on desktop). Source: `DECA/new flashcards/generated_flashcards.json` and `DECA/new questions/generated_questions.json`. Run `npm run sync-new` after changing them, then `npm run check-ids-new` (ids NF27-C### / NF27-Q### are permanent, registry `data/new_id_registry.json`).
 
-## Cards for RP (desktop only)
+## Cards for RP (phone and desktop)
 
 Concept cards for the 2026-27 regional role play instructional areas, Financial Analysis and Professional Development (624 cards in 39 topic groups). Front: the term. Back: short keyword lines to memorize, plus a formula where there is one. Below the card: the detailed explanation as bullets, an example, a line to say to the judge, a common mistake, the performance indicators it covers, and past role plays that used it (click to open that role play in a popup; Close returns to the card). Role Play Self study and that popup have a **Print** button that prints only the role play (scenario, tasks, PIs, solution, judge questions, key concepts), not the AI coach.
 

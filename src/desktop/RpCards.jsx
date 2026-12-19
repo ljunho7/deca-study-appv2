@@ -51,7 +51,7 @@ function RolePlayPopup({ id, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [id])
   return (
-    <div className="fixed inset-0 z-[55] bg-black/40 flex items-center justify-center p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-[55] bg-black/40 flex items-center justify-center p-3 sm:p-8" onClick={onClose}>
       <div className="bg-background rounded-3xl shadow-2xl w-full max-w-4xl max-h-full flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-3 border-b border-surface-container flex-shrink-0">
           <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Past role play</span>
@@ -62,9 +62,9 @@ function RolePlayPopup({ id, onClose }) {
           </button>
           </div>
         </div>
-        <div className="overflow-y-auto no-scrollbar px-6 py-5">
+        <div className="overflow-y-auto no-scrollbar px-3 sm:px-6 py-5">
           {err ? <p className="text-sm text-error">Could not open this role play ({err}).</p>
-            : rp ? <Scenario rp={rp} showJudge />
+            : rp ? <Scenario rp={rp} showJudge compact={window.innerWidth < 768} />
             : <p className="text-sm text-on-surface-variant">Loading…</p>}
         </div>
       </div>

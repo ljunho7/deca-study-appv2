@@ -16,6 +16,8 @@ import { readMode, saveMode, applyModeClass } from './lib/mode.js'
 
 // Desktop layout (with the Role Play tab) loads only in desktop mode.
 const DesktopShell = lazy(() => import('./desktop/DesktopShell.jsx'))
+// Cards for RP on the phone (same screen as desktop), loaded when first opened.
+const RpCards = lazy(() => import('./desktop/RpCards.jsx'))
 
 const TABS = [
   { key: 'home',    label: 'Home',    icon: 'home' },
@@ -23,6 +25,7 @@ const TABS = [
   { key: 'exam',    label: 'Exam',    icon: 'edit_note' },
   { key: 'newcards', label: 'New cards', icon: 'note_stack_add' },
   { key: 'newexam',  label: 'New exam',  icon: 'new_releases' },
+  { key: 'rpcards',  label: 'RP cards',  icon: 'school' },
   { key: 'profile', label: 'Profile', icon: 'person' },
 ]
 
@@ -186,6 +189,7 @@ export default function App() {
     exam:    <Exam user={active} data={questionsData} cards={flashcardsData} />,
     newcards: <Flashcards key="newcards" title="New cards" user={active} data={newCards} questions={newQuestions} />,
     newexam:  <Exam key="newexam" title="New exam" set="new" user={active} data={newQuestions} cards={newCards} />,
+    rpcards:  <Suspense fallback={<p className="px-5 pt-12 text-sm text-on-surface-variant">Loading…</p>}><div className="px-4"><RpCards user={active} /></div></Suspense>,
     profile: <Profile user={active} cards={flashcardsData} questions={questionsData} onViewAs={startViewAs}
                onLogout={active.viewOnly ? exitViewAs : () => { localStorage.removeItem('deca_user'); setUser(null) }} />,
   }
@@ -223,7 +227,7 @@ export default function App() {
           const on = tab === key
           return (
             <button key={key} onClick={() => setTab(key)}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-150 active:scale-90 min-w-0
+              className={`flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 rounded-xl transition-all duration-150 active:scale-90 min-w-0
                 ${on ? 'bg-primary/10 text-primary' : 'text-on-surface-variant opacity-70'}`}>
               <span className={`material-symbols-outlined text-[22px] ${on ? 'sym-filled' : ''}`}>{icon}</span>
               <span className="text-[10px] font-semibold uppercase tracking-wider leading-none">{label}</span>
