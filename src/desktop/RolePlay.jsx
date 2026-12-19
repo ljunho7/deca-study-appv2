@@ -20,7 +20,6 @@ export default function RolePlay({ user, cards }) {
   const [filters, setFilters] = useState({ kind: 'official', level: 'all', area: 'all', status: 'all', q: '' })
   const [open, setOpen] = useState(null)
   const [testKey, setTestKey] = useState(0)
-  const [allTerms, setAllTerms] = useState({})   // rp_id -> show every key term
 
   const cardsById = useMemo(() => Object.fromEntries((cards || []).map(c => [c.id, c])), [cards])
 
@@ -120,12 +119,7 @@ export default function RolePlay({ user, cards }) {
                   <p className="text-[15px] font-bold text-on-surface leading-snug mt-0.5">{r.title}</p>
                   {r.terms?.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1.5" aria-label="Key terms">
-                      {(allTerms[r.rp_id] ? r.terms : r.terms.slice(0, 12)).map(t => <span key={t} className="text-[11px] font-medium text-on-surface-variant bg-surface-container-low rounded-md px-1.5 py-0.5">{t}</span>)}
-                      {r.terms.length > 12 && (
-                        <button onClick={() => setAllTerms(m => ({ ...m, [r.rp_id]: !m[r.rp_id] }))} className="text-[11px] font-bold text-primary px-1">
-                          {allTerms[r.rp_id] ? 'Show less' : `+${r.terms.length - 12} more`}
-                        </button>
-                      )}
+                      {r.terms.map(t => <span key={t} className="text-[11px] font-medium text-on-surface-variant bg-surface-container-low rounded-md px-1.5 py-0.5">{t}</span>)}
                     </div>
                   )}
                   {mine.length > 0 && (

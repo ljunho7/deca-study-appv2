@@ -344,16 +344,40 @@ all.sort((a, b) => { const x = order(a), y = order(b); for (let i = 0; i < 3; i+
 for (const rp of all) writeIfChanged(path.join(OUT, `${rp.rp_id}.json`), rp)
 // Remove files for role plays no longer published (their ids stay in the registry).
 for (const f of fs.readdirSync(OUT)) if (f !== 'index.json' && f.endsWith('.json') && !seen.has(f.slice(0, -5))) fs.unlinkSync(path.join(OUT, f))
+// Key terms under each title in the library: at most 10, and only concepts that
+// have a Cards for RP card linked to this role play (never new terms). Ranked by
+// how much of the card's name appears in the role play's title (x3), its own key
+// concepts (x2) and its tasks (x1), with the card's frequency as a small tiebreak.
+const KT_STOP = new Set('a an the of and or in on for to vs versus with by from its how why what when your our their is are be as at into per new using use used'.split(' '))
+const ktWords = (s) => String(s || '').toLowerCase().replace(/\(([^)]*)\)/g, ' $1 ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/)
+  .filter(w => w.length > 2 && !KT_STOP.has(w)).map(w => w.replace(/ies$/, 'y').replace(/s$/, ''))
+const ktHas = (set, x) => set.has(x) || (x.length >= 5 && [...set].some(y => y.length >= 5 && y.slice(0, 6) === x.slice(0, 6)))
+// Cards whose names are too generic or descriptive to be a key term (for example
+// "Keeping a business financially sustainable") are listed in
+// rp_cards/_keyterm_exclude.json ({ exclude: [card ids] }). They stay in Cards for
+// RP; they are only left out of these tags.
+const KT_EXCLUDE = (() => {
+  const f = path.join(RPC_DIR, '_keyterm_exclude.json')
+  if (!fs.existsSync(f)) return new Set()
+  const ids = JSON.parse(fs.readFileSync(f, 'utf8')).exclude || []
+  for (const id of ids) if (!rpcards.has(id)) warnings.push(`_keyterm_exclude.json: unknown card ${id}`)
+  return new Set(ids)
+})()
+function keyTerms(rp) {
+  const title = new Set(ktWords(rp.title)), kc = new Set((rp.key_concepts || []).flatMap(k => ktWords(k.term))), tasks = new Set(ktWords((rp.tasks || []).join(' ')))
+  return [...rpcards.values()].filter(c => c.rp_ids.includes(rp.rp_id) && !KT_EXCLUDE.has(c.id)).map(c => {
+    const w = [...new Set(ktWords(c.term))]
+    const hit = (set) => w.length ? w.filter(x => ktHas(set, x)).length / w.length : 0
+    return { term: c.term, score: 3 * hit(title) + 2 * hit(kc) + hit(tasks) + 0.15 * (c.frequency || 0) }
+  }).sort((a, b) => b.score - a.score || a.term.localeCompare(b.term)).slice(0, 10).map(x => x.term)
+}
 writeIfChanged(path.join(OUT, 'index.json'), {
   synced: today,
   roleplays: all.map(rp => ({
     rp_id: rp.rp_id, kind: rp.kind, title: rp.title, level: rp.level, year: rp.year, event: rp.event_number,
     area: rp.instructional_area, difficulty: rp.difficulty?.score ?? null, participant_role: rp.participant_role,
     pis: rp.performance_indicators, rubric: rp.rubric.format,
-    // Key terms under the title in the library: only concepts that have a Cards
-    // for RP card linked to this role play (most frequent first), never new terms.
-    terms: [...rpcards.values()].filter(c => c.rp_ids.includes(rp.rp_id))
-      .sort((x, y) => (y.frequency || 0) - (x.frequency || 0) || x.term.localeCompare(y.term)).map(c => c.term),
+    terms: keyTerms(rp),
   })),
 })
 if (rpcards.size) {
