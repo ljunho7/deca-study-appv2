@@ -4,6 +4,7 @@ import Test from './Test.jsx'
 import Results from './Results.jsx'
 import { readAttempts, attemptsFor, bestScore, judgeLabel } from '../lib/attempts.js'
 import { setReportContext } from '../lib/report.js'
+import { practiceShown } from './season.js'
 
 // Role Play tab (desktop only): the library, then Self study (everything
 // visible, AI coach) or Test (timed, recorded, scored; no AI help).
@@ -53,7 +54,7 @@ export default function RolePlay({ user, cards }) {
   }
 
   // ── Library ───────────────────────────────────────────────────────────
-  const list = index || []
+  const list = (index || []).filter(practiceShown)
   const levels = [...new Set(list.map(r => r.level))]
   const areas = [...new Set(list.map(r => r.area))].sort()
   const q = filters.q.trim().toLowerCase()

@@ -1,9 +1,22 @@
 // Cards for RP content (public/rpcards.json, built by npm run sync-roleplays),
-// loaded once and shared by the screen and the AI coach.
+// loaded once and shared by the screen and the AI coach. Past role play
+// examples from practice scenarios outside this season's areas are dropped
+// (see season.js).
+import { practiceShown } from './season.js'
+
 let cache = null
 export function loadRpCards() {
-  if (!cache) cache = fetch('/rpcards.json').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
-    .then(d => ({ cards: d.cards || [], byId: new Map((d.cards || []).map(c => [c.id, c])) }))
+  if (!cache) cache = Promise.all([
+    fetch('/rpcards.json').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() }),
+    fetch('/roleplays/index.json').then(r => r.json()).catch(() => ({ roleplays: [] })),
+  ]).then(([d, idx]) => {
+    const hidden = new Set((idx.roleplays || []).filter(r => !practiceShown(r)).map(r => r.rp_id))
+    const cards = (d.cards || []).map(c => {
+      const examples = (c.examples || []).filter(x => !hidden.has(x.rp_id))
+      return { ...c, examples, evidence: { ...c.evidence, practice: examples.filter(x => x.kind === 'practice').length } }
+    })
+    return { cards, byId: new Map(cards.map(c => [c.id, c])) }
+  })
     .catch(e => { cache = null; throw e })
   return cache
 }
