@@ -63,7 +63,7 @@ export default function RolePlay({ user, cards }) {
     (filters.level === 'all' || r.level === filters.level) &&
     (filters.area === 'all' || r.area === filters.area) &&
     (filters.status === 'all' || (filters.status === 'tried') === attemptsFor(attempts, r.rp_id).length > 0) &&
-    (!q || `${r.title} ${r.rp_id} ${r.pis.join(' ')}`.toLowerCase().includes(q)))
+    (!q || `${r.title} ${r.rp_id} ${r.pis.join(' ')} ${(r.terms || []).join(' ')}`.toLowerCase().includes(q)))
   const set = (k) => (e) => setFilters(f => ({ ...f, [k]: e.target.value }))
   const Select = ({ k, children }) => (
     <select value={filters[k]} onChange={set(k)} className="bg-surface-container-lowest rounded-xl border-outline-variant/50 text-sm py-2 pl-3 pr-8 focus:ring-primary focus:border-primary">{children}</select>
@@ -90,7 +90,7 @@ export default function RolePlay({ user, cards }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mt-6">
-        <input value={filters.q} onChange={set('q')} placeholder="Search title or PI" className="bg-surface-container-lowest rounded-xl border-outline-variant/50 text-sm py-2 px-3 w-56 focus:ring-primary focus:border-primary" />
+        <input value={filters.q} onChange={set('q')} placeholder="Search title, key term or PI" className="bg-surface-container-lowest rounded-xl border-outline-variant/50 text-sm py-2 px-3 w-56 focus:ring-primary focus:border-primary" />
         <Select k="kind"><option value="all">Official and practice</option><option value="official">Official</option><option value="practice">Practice (new scenarios)</option></Select>
         <Select k="level"><option value="all">All levels</option>{levels.map(l => <option key={l}>{l}</option>)}</Select>
         <Select k="area"><option value="all">All instructional areas</option>{areas.map(a => <option key={a}>{a}</option>)}</Select>
@@ -117,6 +117,11 @@ export default function RolePlay({ user, cards }) {
                     {' · '}{r.level}{r.year ? ` ${r.year}` : ''}{r.event ? ` · ${r.event}` : ''} · {r.area}{r.difficulty ? ` · difficulty ${r.difficulty}/5` : ''}
                   </p>
                   <p className="text-[15px] font-bold text-on-surface leading-snug mt-0.5">{r.title}</p>
+                  {r.terms?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5" aria-label="Key terms">
+                      {r.terms.map(t => <span key={t} className="text-[11px] font-medium text-on-surface-variant bg-surface-container-low rounded-md px-1.5 py-0.5">{t}</span>)}
+                    </div>
+                  )}
                   {mine.length > 0 && (
                     <button onClick={() => setOpen(open === r.rp_id ? null : r.rp_id)} className="text-xs font-semibold text-primary mt-1">
                       {mine.length} attempt{mine.length > 1 ? 's' : ''} {open === r.rp_id ? '▲' : '▼'}
