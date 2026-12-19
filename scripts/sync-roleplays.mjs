@@ -350,7 +350,10 @@ writeIfChanged(path.join(OUT, 'index.json'), {
     rp_id: rp.rp_id, kind: rp.kind, title: rp.title, level: rp.level, year: rp.year, event: rp.event_number,
     area: rp.instructional_area, difficulty: rp.difficulty?.score ?? null, participant_role: rp.participant_role,
     pis: rp.performance_indicators, rubric: rp.rubric.format,
-    terms: (rp.key_concepts || []).map(k => k.term).filter(Boolean),   // key terms shown under the title in the library
+    // Key terms under the title in the library: only concepts that have a Cards
+    // for RP card linked to this role play (most frequent first), never new terms.
+    terms: [...rpcards.values()].filter(c => c.rp_ids.includes(rp.rp_id))
+      .sort((x, y) => (y.frequency || 0) - (x.frequency || 0) || x.term.localeCompare(y.term)).map(c => c.term),
   })),
 })
 if (rpcards.size) {
